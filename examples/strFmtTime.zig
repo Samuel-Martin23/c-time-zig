@@ -2,10 +2,9 @@ const std: type = @import("std");
 
 const c_time: type = @import("c_time");
 
-pub fn main() !void {
+pub fn main() void {
     var buffer: [64]u8 = undefined;
-
-    const dateTime: c_time.DateTime = c_time.DateTime{
+    const date_time: c_time.DateTime = c_time.DateTime{
         .year = 124,
         .mon = 0,
         .mday = 1,
@@ -14,7 +13,6 @@ pub fn main() !void {
         .sec = 0,
     };
 
-    const s: []u8 = try c_time.strFormatTime("%Y-%m-%d %H:%M", dateTime, &buffer);
-
+    const s: []const u8 = c_time.strFmtTime(&buffer, "%Y-%m-%d %H:%M", date_time) orelse return;
     std.debug.print("{s}\n", .{s});
 }

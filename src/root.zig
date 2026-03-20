@@ -1,7 +1,8 @@
 const std: type = @import("std");
-const c: type = @import("c_time_header");
 
-pub const clocks_per_sec: i32 = @intCast(c.CLOCKS_PER_SEC);
+const cdef: type = @import("c_time_header");
+
+pub const clocks_per_sec: i32 = @intCast(cdef.CLOCKS_PER_SEC);
 
 pub const DateTime: type = struct {
     sec: u6 = 0,
@@ -15,122 +16,136 @@ pub const DateTime: type = struct {
     isdst: i32 = 0,
 };
 
-pub fn ascTime(datetime: DateTime) []const u8 {
-    const tm: c.struct_tm = dateTimeToTm(datetime);
+pub fn ascTime(date_time: DateTime) ?[:0]u8 {
+    const tm: cdef.struct_tm = tmFromDateTime(&date_time);
+    const s: [*c]u8 = cdef.asctime(&tm);
 
-    return std.mem.span(c.asctime(&tm));
+    if (s == null) {
+        return null;
+    }
+
+    return std.mem.span(s);
 }
 
-pub fn ascTimeTS(datetime: DateTime, buf: []u8) ![]u8 {
-    const fmt = "%a %b %e %H:%M:%S %Y\n";
-
-    return strFormatTime(fmt, datetime, buf);
+pub fn ascTimeSafe(buf: []u8, date_time: DateTime) ?[:0]u8 {
+    return strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
 }
 
 pub fn clock() i32 {
-    return @intCast(c.clock());
+    return @intCast(cdef.clock());
 }
 
-pub fn cTime(t: i64) []const u8 {
-    const casted_t: c.time_t = @intCast(t);
+pub fn cTime(t: i64) ?[:0]u8 {
+    const casted_t: cdef.time_t = @intCast(t);
+    const s: [*c]u8 = cdef.ctime(&casted_t);
 
-    return std.mem.span(c.ctime(&casted_t));
+    if (s == null) {
+        return null;
+    }
+
+    return std.mem.span(s);
 }
 
-pub fn cTimeTS(t: i64, buf: []u8) ![]u8 {
-    const fmt = "%a %b %e %H:%M:%S %Y\n";
-    const datetime: DateTime = try localTimeTS(t);
-
-    return strFormatTime(fmt, datetime, buf);
+pub fn cTimeSafe(buf: []u8, t: i64) ?[:0]u8 {
+    const date_time: DateTime = localTimeSafe(t) orelse return null;
+    return strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
 }
 
 pub fn diffTime(t1: i64, t2: i64) f64 {
-    return c.difftime(@intCast(t1), @intCast(t2));
+    return cdef.difftime(@intCast(t1), @intCast(t2));
 }
 
-pub fn gmTime(t: i64) DateTime {
-    const casted_t: c.time_t = @intCast(t);
-    const tm: [*c]c.struct_tm = c.gmtime(&casted_t);
+pub fn gmTime(t: i64) ?DateTime {
+    const casted_t: cdef.time_t = @intCast(t);
+    const tm: [*c]cdef.struct_tm = cdef.gmtime(&casted_t);
 
-    return tmToDateTime(tm.*);
+    if (tm == null) {
+        return null;
+    }
+
+    return dateTimeFromTm(@ptrCast(tm));
 }
 
-pub fn gmTimeTS(t: i64) !DateTime {
-    var tm: c.struct_tm = c.struct_tm{};
+pub fn gmTimeSafe(t: i64) ?DateTime {
+    var tm: cdef.struct_tm = cdef.struct_tm{};
 
-    if (@hasDecl(c, "_gmtime64_s")) {
-        const casted_t: c.__time64_t = @intCast(t);
+    if (@hasDecl(cdef, "_gmtime64_s")) {
+        const casted_t: cdef.__time64_t = @intCast(t);
 
-        if (c._gmtime64_s(&tm, &casted_t) != 0) {
-            return error.TimeConversionFailed;
+        if (cdef._gmtime64_s(&tm, &casted_t) != 0) {
+            return null;
         }
 
-        return tmToDateTime(tm);
+        return dateTimeFromTm(&tm);
     }
 
-    const casted_t: c.time_t = @intCast(t);
+    const casted_t: cdef.time_t = @intCast(t);
 
-    if (c.gmtime_r(&casted_t, &tm) == null) {
-        return error.TimeConversionFailed;
+    if (cdef.gmtime_r(&casted_t, &tm) == null) {
+        return null;
     }
 
-    return tmToDateTime(tm);
+    return dateTimeFromTm(&tm);
 }
 
-pub fn localTime(t: i64) DateTime {
-    const casted_t: c.time_t = @intCast(t);
-    const tm: [*c]c.struct_tm = c.localtime(&casted_t);
+pub fn localTime(t: i64) ?DateTime {
+    const casted_t: cdef.time_t = @intCast(t);
+    const tm: [*c]cdef.struct_tm = cdef.localtime(&casted_t);
 
-    return tmToDateTime(tm.*);
+    if (tm == null) {
+        return null;
+    }
+
+    return dateTimeFromTm(@ptrCast(tm));
 }
 
-pub fn localTimeTS(t: i64) !DateTime {
-    var tm: c.struct_tm = c.struct_tm{};
+pub fn localTimeSafe(t: i64) ?DateTime {
+    var tm: cdef.struct_tm = cdef.struct_tm{};
 
-    if (@hasDecl(c, "_localtime64_s")) {
-        const casted_t: c.__time64_t = @intCast(t);
+    if (@hasDecl(cdef, "_localtime64_s")) {
+        const casted_t: cdef.__time64_t = @intCast(t);
 
-        if (c._localtime64_s(&tm, &casted_t) != 0) {
-            return error.InvalidTime;
+        if (cdef._localtime64_s(&tm, &casted_t) != 0) {
+            return null;
         }
 
-        return tmToDateTime(tm);
+        return dateTimeFromTm(&tm);
     }
 
-    const casted_t: c.time_t = @intCast(t);
+    const casted_t: cdef.time_t = @intCast(t);
 
-    if (c.localtime_r(&casted_t, &tm) == null) {
-        return error.InvalidTime;
+    if (cdef.localtime_r(&casted_t, &tm) == null) {
+        return null;
     }
 
-    return tmToDateTime(tm);
+    return dateTimeFromTm(&tm);
 }
 
-pub fn mkTime(datetime: *DateTime) i64 {
-    var tm: c.struct_tm = dateTimeToTm(datetime.*);
-    const return_value: i64 = @intCast(c.mktime(&tm));
+pub fn mkTime(date_time: *DateTime) i64 {
+    var tm: cdef.struct_tm = tmFromDateTime(date_time);
+    const return_value: i64 = @intCast(cdef.mktime(&tm));
 
-    datetime.* = tmToDateTime(tm);
+    date_time.* = dateTimeFromTm(&tm);
 
     return return_value;
 }
 
-pub fn strFormatTime(format: []const u8, datetime: DateTime, buf: []u8) ![]u8 {
-    const tm: c.struct_tm = dateTimeToTm(datetime);
-    const bytes_written: usize = c.strftime(buf.ptr, buf.len, format.ptr, &tm);
+pub fn strFmtTime(buf: []u8, format: [:0]const u8, date_time: DateTime) ?[:0]u8 {
+    const tm: cdef.struct_tm = tmFromDateTime(&date_time);
+    const bytes_written: usize = cdef.strftime(buf.ptr, buf.len, format.ptr, &tm);
 
     if (bytes_written == 0) {
-        return error.BufferTooSmall;
+        return null;
     }
 
-    return buf[0..bytes_written];
+    return buf[0..bytes_written :0];
 }
 
 pub fn time() i64 {
-    return @intCast(c.time(null));
+    return @intCast(cdef.time(null));
 }
 
-fn tmToDateTime(tm: c.struct_tm) DateTime {
+fn dateTimeFromTm(tm: *const cdef.struct_tm) DateTime {
     return DateTime{
         .sec = @intCast(tm.tm_sec),
         .min = @intCast(tm.tm_min),
@@ -144,16 +159,16 @@ fn tmToDateTime(tm: c.struct_tm) DateTime {
     };
 }
 
-fn dateTimeToTm(datetime: DateTime) c.struct_tm {
-    return c.struct_tm{
-        .tm_sec = @intCast(datetime.sec),
-        .tm_min = @intCast(datetime.min),
-        .tm_hour = @intCast(datetime.hour),
-        .tm_mday = @intCast(datetime.mday),
-        .tm_mon = @intCast(datetime.mon),
-        .tm_year = @intCast(datetime.year),
-        .tm_wday = @intCast(datetime.wday),
-        .tm_yday = @intCast(datetime.yday),
-        .tm_isdst = @intCast(datetime.isdst),
+fn tmFromDateTime(date_time: *const DateTime) cdef.struct_tm {
+    return cdef.struct_tm{
+        .tm_sec = @intCast(date_time.sec),
+        .tm_min = @intCast(date_time.min),
+        .tm_hour = @intCast(date_time.hour),
+        .tm_mday = @intCast(date_time.mday),
+        .tm_mon = @intCast(date_time.mon),
+        .tm_year = @intCast(date_time.year),
+        .tm_wday = @intCast(date_time.wday),
+        .tm_yday = @intCast(date_time.yday),
+        .tm_isdst = @intCast(date_time.isdst),
     };
 }

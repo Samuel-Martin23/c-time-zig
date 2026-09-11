@@ -1,5 +1,7 @@
 const std: type = @import("std");
 
+const Translator: type = @import("translate_c").Translator;
+
 const Example: type = struct {
     name: []const u8,
     path: []const u8,
@@ -15,7 +17,7 @@ pub fn build(b: *std.Build) void {
     const c_time_header_module: *std.Build.Module = createCTimeHeaderModule(b, target, optimize);
 
     // Public Zig module exposed to users of this package
-    const c_time_module = b.addModule("c_time", .{
+    const c_time_module: *std.Build.Module = b.addModule("c_time", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -24,14 +26,35 @@ pub fn build(b: *std.Build) void {
     // Make the time.h bindings available as @import("c_time_header")
     c_time_module.addImport("c_time_header", c_time_header_module);
 
-    const lib: *std.Build.Step.Compile = b.addLibrary(.{
-        .linkage = .static,
-        .name = "c_time",
-        .root_module = c_time_module,
+    addExamples(b, c_time_module, target, optimize);
+}
+
+fn createCTimeHeaderModule(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) *std.Build.Module {
+    const file: *std.Build.Step.WriteFile = b.addWriteFiles();
+    const translate_header: std.Build.LazyPath = file.add("time_translate.h", "#include <time.h>");
+
+    const translate_c: *std.Build.Dependency = b.dependency("translate_c", .{});
+    const translator: Translator = Translator.init(translate_c, .{
+        .c_source_file = translate_header,
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .default_init = true,
     });
 
-    b.installArtifact(lib);
+    return translator.mod;
+}
 
+fn addExamples(
+    b: *std.Build,
+    module: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) void {
     const examples = [_]Example{
         .{
             .name = "ascTime",
@@ -81,34 +104,8 @@ pub fn build(b: *std.Build) void {
     };
 
     inline for (examples) |example| {
-        try addExample(b, example, c_time_module, target, optimize);
+        addExample(b, example, module, target, optimize);
     }
-}
-
-fn createCTimeHeaderModule(
-    b: *std.Build,
-    target: std.Build.ResolvedTarget,
-    optimize: std.builtin.OptimizeMode,
-) *std.Build.Module {
-    const file: *std.Build.Step.WriteFile = b.addWriteFiles();
-    const translate_header: std.Build.LazyPath = file.add("time_wrapper.h",
-        \\#include <time.h>
-    );
-
-    const translate: *std.Build.Step.TranslateC = b.addTranslateC(.{
-        .root_source_file = translate_header,
-        .target = target,
-        .optimize = optimize,
-    });
-
-    const time_module = b.createModule(.{
-        .root_source_file = translate.getOutput(),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
-
-    return time_module;
 }
 
 fn addExample(
@@ -117,8 +114,8 @@ fn addExample(
     module: *std.Build.Module,
     target: std.Build.ResolvedTarget,
     optimize: std.builtin.OptimizeMode,
-) !void {
-    const exe = b.addExecutable(.{
+) void {
+    const exe: *std.Build.Step.Compile = b.addExecutable(.{
         .name = example.name,
         .root_module = b.createModule(.{
             .root_source_file = b.path(example.path),

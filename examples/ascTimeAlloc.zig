@@ -1,0 +1,18 @@
+const std: type = @import("std");
+
+const c_time: type = @import("c_time");
+
+pub fn main(init: std.process.Init) !void {
+    const allocator: std.mem.Allocator = init.gpa;
+
+    const date_time: c_time.DateTime = c_time.DateTime{
+        .year = 124,
+        .mday = 1,
+        .hour = 12,
+    };
+
+    const s: []const u8 = try c_time.ascTimeAlloc(allocator, date_time);
+    defer allocator.free(s);
+
+    std.debug.print("{s}", .{s});
+}

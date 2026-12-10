@@ -62,6 +62,16 @@ fn addExamples(
             .desc = "Thread-safe conversion of a broken-down time into a human-readable string",
         },
         .{
+            .name = "ascTimeAlloc",
+            .path = "examples/ascTimeAlloc.zig",
+            .desc = "Thread-safe conversion of a broken-down time into a human-readable string and allocates the resulting string",
+        },
+        .{
+            .name = "ascTimeAllocSentinel",
+            .path = "examples/ascTimeAllocSentinel.zig",
+            .desc = "Thread-safe conversion of a broken-down time into a human-readable string and allocates the resulting string with a sentinel value",
+        },
+        .{
             .name = "clock",
             .path = "examples/clock.zig",
             .desc = "Measures processor time consumed by the program since it started",
@@ -70,6 +80,16 @@ fn addExamples(
             .name = "cTime",
             .path = "examples/cTime.zig",
             .desc = "Thread-safe conversion of calendar time to a readable date and time string",
+        },
+        .{
+            .name = "cTimeAlloc",
+            .path = "examples/cTimeAlloc.zig",
+            .desc = "Thread-safe conversion of calendar time to a readable date and time string and allocates the resulting string",
+        },
+        .{
+            .name = "cTimeAllocSentinel",
+            .path = "examples/cTimeAllocSentinel.zig",
+            .desc = "Thread-safe conversion of calendar time to a readable date and time string and allocates the resulting string with a sentinel value",
         },
         .{
             .name = "diffTime",
@@ -95,6 +115,16 @@ fn addExamples(
             .name = "strFmtTime",
             .path = "examples/strFmtTime.zig",
             .desc = "Formats a broken-down time using custom strftime-style format specifiers",
+        },
+        .{
+            .name = "strFmtTimeAlloc",
+            .path = "examples/strFmtTimeAlloc.zig",
+            .desc = "Formats a broken-down time using custom strftime-style format specifiers and allocates the resulting string",
+        },
+        .{
+            .name = "strFmtTimeAllocSentinel",
+            .path = "examples/strFmtTimeAllocSentinel.zig",
+            .desc = "Formats a broken-down time using custom strftime-style format specifiers and allocates the resulting string with a sentinel value",
         },
         .{
             .name = "time",

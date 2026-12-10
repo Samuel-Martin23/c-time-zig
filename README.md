@@ -1,5 +1,5 @@
 # c-time-zig
-A Zig wrapper around the C ISO standard `time.h` header, using the thread-safe implementations of `ascTime`, `cTime`, `gmTime`, and `localTime`.
+A Zig wrapper around the C ISO standard `time.h` header, using the thread-safe implementations of `ascTime`, `cTime`, `gmTime`, and `localTime`, with allocation variants for formatted time values.
 
 ## Installation
 1. Run the following command to add this project as a dependency
@@ -24,9 +24,9 @@ const std: type = @import("std");
 
 const c_time: type = @import("c_time");
 
-pub fn main() void {
+pub fn main() !void {
     const time: i64 = c_time.time();
-    const date_time: c_time.DateTime = c_time.localTime(time) orelse return;
+    const date_time: c_time.DateTime = try c_time.localTime(time);
 
     std.debug.print("{d}:{d}:{d}\n", .{ date_time.hour, date_time.min, date_time.sec });
 }

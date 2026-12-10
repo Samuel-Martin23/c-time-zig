@@ -1,3 +1,5 @@
+const std: type = @import("std");
+
 const cdef: type = @import("c_time_header");
 
 pub const clocks_per_sec: i32 = @intCast(cdef.CLOCKS_PER_SEC);
@@ -14,31 +16,60 @@ pub const DateTime: type = struct {
     isdst: i32 = 0,
 };
 
-pub fn ascTime(buf: []u8, date_time: DateTime) ?[:0]u8 {
-    return strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
+pub const TimeConversionError: type = error{
+    ConversionFailed,
+};
+
+pub const FormatError: type = error{
+    NothingWritten,
+};
+
+pub fn ascTime(buf: []u8, date_time: DateTime) FormatError![:0]u8 {
+    return try strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
+}
+
+pub fn ascTimeAlloc(allocator: std.mem.Allocator, date_time: DateTime) (FormatError || std.mem.Allocator.Error)![]u8 {
+    var buf: [64]u8 = undefined;
+    const formatted: [:0]u8 = try ascTime(&buf, date_time);
+
+    return try allocator.dupe(u8, formatted);
+}
+
+pub fn ascTimeAllocSentinel(allocator: std.mem.Allocator, date_time: DateTime, comptime sentinel: u8) (FormatError || std.mem.Allocator.Error)![:sentinel]u8 {
+    var buf: [64]u8 = undefined;
+    const formatted: [:0]u8 = try ascTime(&buf, date_time);
+
+    return try allocator.dupeSentinel(u8, formatted, sentinel);
 }
 
 pub fn clock() i32 {
     return @intCast(cdef.clock());
 }
 
-pub fn cTime(buf: []u8, t: i64) ?[:0]u8 {
-    const date_time: DateTime = localTime(t) orelse return null;
-    return strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
+pub fn cTime(buf: []u8, t: i64) (TimeConversionError || FormatError)![:0]u8 {
+    return try ascTime(buf, try localTime(t));
+}
+
+pub fn cTimeAlloc(allocator: std.mem.Allocator, t: i64) (TimeConversionError || FormatError || std.mem.Allocator.Error)![]u8 {
+    return try ascTimeAlloc(allocator, try localTime(t));
+}
+
+pub fn cTimeAllocSentinel(allocator: std.mem.Allocator, t: i64, comptime sentinel: u8) (TimeConversionError || FormatError || std.mem.Allocator.Error)![:sentinel]u8 {
+    return try ascTimeAllocSentinel(allocator, try localTime(t), sentinel);
 }
 
 pub fn diffTime(t1: i64, t2: i64) f64 {
     return cdef.difftime(@intCast(t1), @intCast(t2));
 }
 
-pub fn gmTime(t: i64) ?DateTime {
+pub fn gmTime(t: i64) TimeConversionError!DateTime {
     var tm: cdef.struct_tm = cdef.struct_tm{};
 
     if (@hasDecl(cdef, "_gmtime64_s")) {
         const casted_t: cdef.__time64_t = @intCast(t);
 
         if (cdef._gmtime64_s(&tm, &casted_t) != 0) {
-            return null;
+            return TimeConversionError.ConversionFailed;
         }
 
         return dateTimeFromTm(&tm);
@@ -47,20 +78,20 @@ pub fn gmTime(t: i64) ?DateTime {
     const casted_t: cdef.time_t = @intCast(t);
 
     if (cdef.gmtime_r(&casted_t, &tm) == null) {
-        return null;
+        return TimeConversionError.ConversionFailed;
     }
 
     return dateTimeFromTm(&tm);
 }
 
-pub fn localTime(t: i64) ?DateTime {
+pub fn localTime(t: i64) TimeConversionError!DateTime {
     var tm: cdef.struct_tm = cdef.struct_tm{};
 
     if (@hasDecl(cdef, "_localtime64_s")) {
         const casted_t: cdef.__time64_t = @intCast(t);
 
         if (cdef._localtime64_s(&tm, &casted_t) != 0) {
-            return null;
+            return TimeConversionError.ConversionFailed;
         }
 
         return dateTimeFromTm(&tm);
@@ -69,7 +100,7 @@ pub fn localTime(t: i64) ?DateTime {
     const casted_t: cdef.time_t = @intCast(t);
 
     if (cdef.localtime_r(&casted_t, &tm) == null) {
-        return null;
+        return TimeConversionError.ConversionFailed;
     }
 
     return dateTimeFromTm(&tm);
@@ -84,15 +115,40 @@ pub fn mkTime(date_time: *DateTime) i64 {
     return return_value;
 }
 
-pub fn strFmtTime(buf: []u8, format: [:0]const u8, date_time: DateTime) ?[:0]u8 {
+pub fn strFmtTime(buf: []u8, format: [:0]const u8, date_time: DateTime) FormatError![:0]u8 {
     const tm: cdef.struct_tm = tmFromDateTime(&date_time);
     const bytes_written: usize = cdef.strftime(buf.ptr, buf.len, format.ptr, &tm);
 
     if (bytes_written == 0) {
-        return null;
+        return FormatError.NothingWritten;
     }
 
     return buf[0..bytes_written :0];
+}
+
+pub fn strFmtTimeAlloc(
+    allocator: std.mem.Allocator,
+    format: [:0]const u8,
+    date_time: DateTime,
+) (std.mem.Allocator.Error || FormatError)![]u8 {
+    var buf: []u8 = &.{};
+    defer allocator.free(buf);
+
+    const formatted: [:0]u8 = try fmtTimeAlloc(allocator, &buf, format, date_time);
+    return try allocator.dupe(u8, formatted);
+}
+
+pub fn strFmtTimeAllocSentinel(
+    allocator: std.mem.Allocator,
+    format: [:0]const u8,
+    date_time: DateTime,
+    comptime sentinel: u8,
+) (std.mem.Allocator.Error || FormatError)![:sentinel]u8 {
+    var buf: []u8 = &.{};
+    defer allocator.free(buf);
+
+    const formatted: [:0]u8 = try fmtTimeAlloc(allocator, &buf, format, date_time);
+    return try allocator.dupeSentinel(u8, formatted, sentinel);
 }
 
 pub fn time() i64 {
@@ -125,4 +181,31 @@ fn tmFromDateTime(date_time: *const DateTime) cdef.struct_tm {
         .tm_yday = @intCast(date_time.yday),
         .tm_isdst = @intCast(date_time.isdst),
     };
+}
+
+/// Based on the CPython implementation of `time.strftime`.
+fn fmtTimeAlloc(
+    allocator: std.mem.Allocator,
+    buf: *[]u8,
+    format: [:0]const u8,
+    date_time: DateTime,
+) (std.mem.Allocator.Error || FormatError)![:0]u8 {
+    buf.* = try allocator.alloc(u8, 1024);
+
+    while (true) {
+        const formatted: [:0]u8 = strFmtTime(buf.*, format, date_time) catch |err| {
+            if (buf.len < (format.len * 256)) {
+                if ((buf.len * 2) > std.math.maxInt(isize)) {
+                    return err;
+                }
+
+                buf.* = try allocator.realloc(buf.*, buf.len * 2);
+                continue;
+            }
+
+            return err;
+        };
+
+        return formatted;
+    }
 }

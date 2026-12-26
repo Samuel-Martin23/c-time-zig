@@ -4,16 +4,8 @@ const cdef: type = @import("c_time_header");
 
 pub const clocks_per_sec: i32 = @intCast(cdef.CLOCKS_PER_SEC);
 
-pub const DateTime: type = struct {
-    sec: u6 = 0,
-    min: u6 = 0,
-    hour: u5 = 0,
-    mday: u5 = 0,
-    mon: u4 = 0,
-    year: i32 = 0,
-    wday: u3 = 0,
-    yday: u9 = 0,
-    isdst: i32 = 0,
+pub const YearConversionError: type = error{
+    YearOutOfRange,
 };
 
 pub const TimeConversionError: type = error{
@@ -24,20 +16,115 @@ pub const FormatError: type = error{
     NothingWritten,
 };
 
+pub const DayOfWeek: type = enum {
+    sunday,
+    monday,
+    tuesday,
+    wednesday,
+    thursday,
+    friday,
+    saturday,
+};
+
+pub const Month: type = enum {
+    january,
+    february,
+    march,
+    april,
+    may,
+    june,
+    july,
+    august,
+    september,
+    october,
+    november,
+    december,
+};
+
+pub const DateTime: type = struct {
+    sec: u6,
+    min: u6,
+    hour: u5,
+    mday: u5,
+    mon: u4,
+    year: i32,
+    wday: u3,
+    yday: u9,
+    isdst: i32,
+
+    pub fn dayOfWeek(self: DateTime) DayOfWeek {
+        return @fromBackingInt(@intCast(self.wday));
+    }
+
+    pub fn dayOfYear(self: DateTime) u9 {
+        return self.yday + 1;
+    }
+
+    pub fn daysInMonth(self: DateTime) u5 {
+        return switch (self.month()) {
+            .january, .march, .may, .july, .august, .october, .december => 31,
+            .april, .june, .september, .november => 30,
+            .february => if (self.isLeapYear()) 29 else 28,
+        };
+    }
+
+    pub fn daysInYear(self: DateTime) u9 {
+        return if (self.isLeapYear()) 366 else 365;
+    }
+
+    pub fn month(self: DateTime) Month {
+        return @fromBackingInt(@intCast(self.mon));
+    }
+
+    pub fn monthNumber(self: DateTime) u4 {
+        return self.mon + 1;
+    }
+
+    pub fn yearBCE(self: DateTime) YearConversionError!u32 {
+        const year: i64 = @as(i64, self.year) + 1900;
+
+        if (year > 0) {
+            return YearConversionError.YearOutOfRange;
+        }
+
+        const year_bce: i64 = 1 - year;
+        if (year_bce > std.math.maxInt(u32)) {
+            return YearConversionError.YearOutOfRange;
+        }
+
+        return @intCast(year_bce);
+    }
+
+    pub fn yearCE(self: DateTime) YearConversionError!u32 {
+        const year: i64 = @as(i64, self.year) + 1900;
+
+        if (year <= 0 or year > std.math.maxInt(u32)) {
+            return YearConversionError.YearOutOfRange;
+        }
+
+        return @intCast(year);
+    }
+
+    pub fn isLeapYear(self: DateTime) bool {
+        const year: i64 = @as(i64, self.year) + 1900;
+        return (@rem(year, 4) == 0 and @rem(year, 100) != 0) or @rem(year, 400) == 0;
+    }
+};
+
 pub fn ascTime(buf: []u8, date_time: DateTime) FormatError![:0]u8 {
     return try strFmtTime(buf, "%a %b %e %H:%M:%S %Y\n", date_time);
 }
 
 pub fn ascTimeAlloc(allocator: std.mem.Allocator, date_time: DateTime) (FormatError || std.mem.Allocator.Error)![]u8 {
     var buf: [64]u8 = undefined;
-    const formatted: [:0]u8 = try ascTime(&buf, date_time);
+    const formatted: [:0]u8 = try ascTime(buf[0..], date_time);
 
     return try allocator.dupe(u8, formatted);
 }
 
 pub fn ascTimeAllocSentinel(allocator: std.mem.Allocator, date_time: DateTime, comptime sentinel: u8) (FormatError || std.mem.Allocator.Error)![:sentinel]u8 {
     var buf: [64]u8 = undefined;
-    const formatted: [:0]u8 = try ascTime(&buf, date_time);
+    const formatted: [:0]u8 = try ascTime(buf[0..], date_time);
 
     return try allocator.dupeSentinel(u8, formatted, sentinel);
 }

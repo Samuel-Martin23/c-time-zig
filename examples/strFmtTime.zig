@@ -5,9 +5,15 @@ const c_time: type = @import("c_time");
 pub fn main() !void {
     var buffer: [64]u8 = undefined;
     const date_time: c_time.DateTime = c_time.DateTime{
-        .year = 124,
-        .mday = 1,
+        .sec = 0,
+        .min = 0,
         .hour = 12,
+        .mday = 1,
+        .mon = 0,
+        .year = 124,
+        .wday = 0,
+        .yday = 0,
+        .isdst = 0,
     };
 
     const s: []const u8 = try c_time.strFmtTime(&buffer, "%Y-%m-%d %H:%M", date_time);

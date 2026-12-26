@@ -35,4 +35,5 @@ pub fn main() !void {
 You can find more examples [here](https://github.com/Samuel-Martin23/c-time-zig/tree/main/examples).
 
 ## Disclaimer
-- I decided to use `DateTime` instead of `tm` for improved clarity.
+- I decided to use `DateTime` instead of `tm` for improved clarity and added some functions for common date checks.
+- I added `DayOfWeek` and `Month` enums to for clearer day and month values.
